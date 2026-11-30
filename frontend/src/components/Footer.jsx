@@ -1,10 +1,12 @@
-function Footer() {
+import './Footer.css';
+
+export default function Footer() {
     return (
-        <footer>
-            <p className="footer-text">авторы: Чистякова Екатерина и Пингачева Лилия</p>
-            <p className="footer-text">tg: @zblvs</p>
+        <footer className="site-footer">
+            <div>
+                <span className="footer-accent">✨ MOG fitness club</span> — спортивное питание и экипировка
+            </div>
+            <div>CouchDB + etcd edition by Ekaterina Chistyakova and Lilia Pingacheva ♡</div>
         </footer>
     );
 }
-
-export default Footer;

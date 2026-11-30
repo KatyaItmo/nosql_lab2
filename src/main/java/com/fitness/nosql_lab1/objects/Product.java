@@ -1,10 +1,24 @@
 package com.fitness.nosql_lab1.objects;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@JsonInclude(JsonInclude.Include.NON_NULL)
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class Product {
 
     @JsonProperty("_id")
@@ -13,78 +27,43 @@ public class Product {
     @JsonProperty("_rev")
     private String rev;
 
+    @Builder.Default
+    private String type = "product";
+
     private String name;
+
     private String description;
-    private int price;
+
+    private BigDecimal price;
+
     private List<String> tags;
 
-    @JsonProperty("created_at")
-    private LocalDateTime createdAt;
+    @Builder.Default
+    private Instant createdAt = Instant.now();
 
-    public Product() {}
+    @JsonProperty("_attachments")
+    private Map<String, AttachmentMeta> attachments;
 
-    public Product(String id, String name, String description, int price, List<String> tags, LocalDateTime createdAt) {
-        this.id = id;
-        this.name = name;
-        this.description = description;
-        this.price = price;
-        this.tags = tags;
-        this.createdAt = createdAt;
-    }
+    @JsonProperty("_conflicts")
+    private List<String> conflicts;
 
-    public String getId() {
-        return id;
-    }
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class AttachmentMeta {
 
-    public void setId(String id) {
-        this.id = id;
-    }
+        @JsonProperty("content_type")
+        private String contentType;
 
-    public String getRev() {
-        return rev;
-    }
+        private Integer revpos;
 
-    public void setRev(String rev) {
-        this.rev = rev;
-    }
+        private String digest;
 
-    public String getName() {
-        return name;
-    }
+        private Long length;
 
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
-    public int getPrice() {
-        return price;
-    }
-
-    public void setPrice(int price) {
-        this.price = price;
-    }
-
-    public List<String> getTags() {
-        return tags;
-    }
-
-    public void setTags(List<String> tags) {
-        this.tags = tags;
-    }
-
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(LocalDateTime createdAt) {
-        this.createdAt = createdAt;
+        private Boolean stub;
     }
 }

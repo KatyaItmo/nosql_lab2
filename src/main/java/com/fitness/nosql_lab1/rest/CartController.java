@@ -1,48 +1,49 @@
 package com.fitness.nosql_lab1.rest;
 
-import com.fitness.nosql_lab1.objects.CartItem;
+import com.fitness.nosql_lab1.dtos.CartDto;
 import com.fitness.nosql_lab1.services.CartService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/cart")
+@RequiredArgsConstructor
 public class CartController {
+
     private final CartService cartService;
 
-    public CartController(CartService cartService) {
-        this.cartService = cartService;
-    }
-
-    @PostMapping
-    public ResponseEntity<String> addItem(
-            @CookieValue(name = "SESSION", required = false) String session,
-            @RequestBody CartItem cartItem
-            ) throws Exception {
-        return cartService.addItem(session, cartItem);
-    }
-
     @GetMapping
-    public ResponseEntity<List<CartItem>> getCart(
-            @CookieValue(name = "SESSION", required = false) String session
-    ) throws Exception {
-        return cartService.getCart(session);
+    public ResponseEntity<CartDto.CartResponse> getCart(
+            Authentication authentication,
+            @RequestParam(defaultValue = "1") int node
+    ) {
+        return ResponseEntity.ok(cartService.getCart(authentication.getName(), node));
     }
 
-    @DeleteMapping("/item")
-    public ResponseEntity<String> deleteItem(
-            @CookieValue(name = "SESSION", required = false) String session,
-            @RequestBody String productId
-    ) throws Exception {
-        return cartService.deleteItem(session, productId);
+    @PostMapping("/items")
+    public ResponseEntity<CartDto.CartResponse> addItem(
+            Authentication authentication,
+            @RequestParam String productId,
+            @RequestParam(defaultValue = "1") int quantity,
+            @RequestParam(defaultValue = "1") int node
+    ) {
+        return ResponseEntity.ok(cartService.addItem(authentication.getName(), productId, quantity, node));
     }
 
-    @DeleteMapping("/all")
-    public ResponseEntity<String> clearCart(
-            @CookieValue(name = "SESSION", required = false) String session
-    ) throws Exception {
-        return cartService.clearCart(session);
+    @DeleteMapping("/items/{productId}")
+    public ResponseEntity<CartDto.CartResponse> removeItem(
+            Authentication authentication,
+            @PathVariable String productId,
+            @RequestParam(defaultValue = "1") int node
+    ) {
+        return ResponseEntity.ok(cartService.removeItem(authentication.getName(), productId, node));
+    }
+
+    @DeleteMapping
+    public ResponseEntity<Void> clearCart(Authentication authentication) {
+        cartService.clearCart(authentication.getName());
+        return ResponseEntity.noContent().build();
     }
 }

@@ -1,0 +1,58 @@
+.analytics-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 24px;
+}
+
+.analytics-title {
+    font-size: 1.45rem;
+    color: var(--pink-main);
+    text-shadow: 0 0 12px var(--pink-glow);
+}
+
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.stat-box {
+    padding: 20px;
+    border-radius: 16px;
+    background: rgba(12, 9, 16, 0.72);
+    border: 1px solid var(--glass-border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: center;
+}
+
+.stat-box.highlight {
+    border: 1.5px solid var(--pink-main);
+    box-shadow: 0 4px 20px rgba(255, 79, 163, 0.25);
+}
+
+.stat-value {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--pink-main);
+}
+
+.stat-label {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.mapreduce-note {
+    padding: 16px;
+    border-radius: 14px;
+    background: rgba(255, 79, 163, 0.08);
+    border: 1px dashed var(--glass-border);
+    font-size: 0.84rem;
+    color: var(--text-muted);
+    line-height: 1.55;
+}

@@ -1,0 +1,93 @@
+.orders-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.orders-title {
+    font-size: 1.45rem;
+    color: var(--pink-main);
+    text-shadow: 0 0 12px var(--pink-glow);
+}
+
+.status-filters {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+}
+
+.filter-pill {
+    font-size: 0.8rem;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(255, 79, 163, 0.12);
+    border: 1px solid var(--glass-border);
+    color: var(--text-main);
+    cursor: pointer;
+}
+
+.filter-pill.active {
+    background: var(--pink-main);
+    border-color: #ffffff;
+    font-weight: 700;
+}
+
+.orders-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.order-card {
+    padding: 18px;
+    border-radius: 16px;
+    background: rgba(12, 9, 16, 0.68);
+    border: 1px solid var(--glass-border);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.order-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.status-badge {
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid currentColor;
+}
+
+.status-NEW { color: #facc15; background: rgba(250, 204, 21, 0.12); }
+.status-CONFIRMED { color: #38bdf8; background: rgba(56, 189, 248, 0.12); }
+.status-ACCEPTED { color: #4ade80; background: rgba(74, 222, 128, 0.12); }
+.status-REJECTED { color: #fb7185; background: rgba(251, 113, 133, 0.12); }
+.status-DELETED { color: #9ca3af; background: rgba(156, 163, 175, 0.12); }
+
+.order-items-box {
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(255, 79, 163, 0.06);
+    border: 1px solid rgba(255, 92, 168, 0.2);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.85rem;
+}
+
+.order-actions-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}

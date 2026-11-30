@@ -1,63 +1,110 @@
 package com.fitness.nosql_lab1.dtos;
 
-import com.fitness.nosql_lab1.dtos.userDto.AttachmentDto;
+import com.fitness.nosql_lab1.objects.Product;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 public class ProductDto {
-    private String id;
-    private String name;
-    private String description;
-    private int price;
-    private List<String> tags;
 
-    public ProductDto(String id, String name, String description, int price, List<String> tags) {
-        this.id = id;
-        this.name = name;
-        this.description = description;
-        this.price = price;
-        this.tags = tags;
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class SaveRequest {
+        private String name;
+        private String description;
+        private BigDecimal price;
+        private List<String> tags;
     }
 
-    public ProductDto() {}
-
-    public String getId() {
-        return id;
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Summary {
+        private String id;
+        private String name;
+        private BigDecimal price;
+        private List<String> tags;
+        private String previewImageUrl;
+        private boolean hasConflicts;
     }
 
-    public void setId(String id) {
-        this.id = id;
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Details {
+        private String id;
+        private String name;
+        private String description;
+        private BigDecimal price;
+        private List<String> tags;
+        private Instant createdAt;
+        private List<ImageInfo> images;
+        private List<String> conflicts;
     }
 
-    public String getName() {
-        return name;
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ImageInfo {
+        private String filename;
+        private String url;
+        private String contentType;
+        private Long sizeBytes;
     }
 
-    public void setName(String name) {
-        this.name = name;
+    public static Summary toSummary(Product product) {
+        String previewUrl = null;
+        if (product.getAttachments() != null && !product.getAttachments().isEmpty()) {
+            String firstFile = product.getAttachments().keySet().iterator().next();
+            previewUrl = buildAttachmentUrl(product.getId(), firstFile);
+        }
+
+        return Summary.builder()
+                .id(product.getId())
+                .name(product.getName())
+                .price(product.getPrice())
+                .tags(product.getTags() != null ? product.getTags() : List.of())
+                .previewImageUrl(previewUrl)
+                .hasConflicts(product.getConflicts() != null && !product.getConflicts().isEmpty())
+                .build();
     }
 
-    public String getDescription() {
-        return description;
+    public static Details toDetails(Product product) {
+        List<ImageInfo> imageList = List.of();
+        if (product.getAttachments() != null && !product.getAttachments().isEmpty()) {
+            imageList = product.getAttachments().entrySet().stream()
+                    .map(entry -> ImageInfo.builder()
+                            .filename(entry.getKey())
+                            .url(buildAttachmentUrl(product.getId(), entry.getKey()))
+                            .contentType(entry.getValue().getContentType())
+                            .sizeBytes(entry.getValue().getLength())
+                            .build())
+                    .toList();
+        }
+
+        return Details.builder()
+                .id(product.getId())
+                .name(product.getName())
+                .description(product.getDescription())
+                .price(product.getPrice())
+                .tags(product.getTags() != null ? product.getTags() : List.of())
+                .createdAt(product.getCreatedAt())
+                .images(imageList)
+                .conflicts(product.getConflicts() != null ? product.getConflicts() : List.of())
+                .build();
     }
 
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
-    public int getPrice() {
-        return price;
-    }
-
-    public void setPrice(int price) {
-        this.price = price;
-    }
-
-    public List<String> getTags() {
-        return tags;
-    }
-
-    public void setTags(List<String> tags) {
-        this.tags = tags;
+    private static String buildAttachmentUrl(String productId, String filename) {
+        return "/api/products/" + productId + "/attachments/" + filename;
     }
 }

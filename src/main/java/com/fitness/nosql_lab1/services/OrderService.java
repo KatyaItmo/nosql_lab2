@@ -1,169 +1,207 @@
 package com.fitness.nosql_lab1.services;
 
-import com.fitness.nosql_lab1.db.EtcdService;
-import com.fitness.nosql_lab1.db.repos.data.DaoResponse;
-import com.fitness.nosql_lab1.dtos.*;
-import com.fitness.nosql_lab1.dtos.userDto.UserData;
-import com.fitness.nosql_lab1.objects.*;
-import com.fitness.nosql_lab1.db.repos.CartDao;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import com.fitness.nosql_lab1.db.repos.OrderDao;
 import com.fitness.nosql_lab1.db.repos.UserDao;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import com.fitness.nosql_lab1.db.db_services.EtcdService;
+import com.fitness.nosql_lab1.dtos.CartDto;
+import com.fitness.nosql_lab1.dtos.OrderDto;
+import com.fitness.nosql_lab1.dtos.PagedResponse;
+import com.fitness.nosql_lab1.objects.order.Order;
+import com.fitness.nosql_lab1.objects.order.OrderItem;
+import com.fitness.nosql_lab1.objects.user.User;
+import com.fitness.nosql_lab1.objects.user.UserData;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
-import java.util.*;
+import java.security.SecureRandom;
+import java.util.List;
 
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class OrderService {
+    private final SimpMessagingTemplate messagingTemplate;
+
+    private static final String CONFIRM_CODE_PREFIX = "code:";
+    private static final long CONFIRM_TTL_SECONDS = 300;
+
     private final OrderDao orderDao;
     private final UserDao userDao;
-    private final CartDao cartDao;
+    private final CartService cartService;
     private final EtcdService etcdService;
 
-    public OrderService(OrderDao orderDao, UserDao userDao, CartDao cartDao, EtcdService etcdService) {
-        this.orderDao = orderDao;
-        this.userDao = userDao;
-        this.cartDao = cartDao;
-        this.etcdService = etcdService;
-    }
+    private final SecureRandom random = new SecureRandom();
 
-    public ResponseEntity<Code> createOrder(String sessionToken, OrderDto orderDto) throws Exception {
-        UserData user = userDao.findBySession(sessionToken);
-        String orderId = UUID.randomUUID().toString();
+    public OrderDto.CreateResponse createOrderFromCart(String username, int node) {
+        CartDto.CartResponse cart = cartService.getCart(username, node);
+        if (cart.getItems().isEmpty()) {
+            throw new IllegalStateException("корзина пуста или все товары в ней устарели");
+        }
 
-        List<OrderItem> items = orderDto.getItems().stream()
-                .map(itemDto -> new OrderItem(
-                        UUID.randomUUID().toString(),
-                        itemDto.getProductId(),
-                        itemDto.getProductName(),
-                        itemDto.getProductPrice(),
-                        itemDto.getAmount(),
-                        itemDto.getCost()
-                ))
+        User user = userDao.findById(username, node)
+                .orElseThrow(() -> new RuntimeException("пользователь не найден: " + username));
+
+        UserData embeddedUser = UserData.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .role(user.getRole())
+                .createdAt(user.getCreatedAt())
+                .build();
+
+        List<OrderItem> orderItems = cart.getItems().stream()
+                .map(cartItem -> OrderItem.builder()
+                        .product(OrderItem.ProductSnapshot.builder()
+                                .id(cartItem.getProduct().getId())
+                                .name(cartItem.getProduct().getName())
+                                .price(cartItem.getProduct().getPrice())
+                                .build())
+                        .quantity(cartItem.getQuantity())
+                        .subtotal(cartItem.getSubtotal())
+                        .build())
                 .toList();
 
-        Status status = Status.NEW;
-        int changeCounter = 0;
+        Order order = Order.builder()
+                .user(embeddedUser)
+                .items(orderItems)
+                .totalPrice(cart.getTotalPrice())
+                .build();
 
-        Order order = new Order(
-                orderId,
-                status,
-                user,
-                changeCounter,
-                items,
-                orderDto.getCost(),
-                LocalDateTime.now()
-        );
+        Order savedOrder = orderDao.create(order, node);
+        cartService.clearCart(username);
 
-        orderDao.createOrder(order);
+        String code = String.valueOf(1000 + random.nextInt(9000));
+        etcdService.putTemporary(CONFIRM_CODE_PREFIX + savedOrder.getId(), code, CONFIRM_TTL_SECONDS);
 
-        cartDao.clearCart(sessionToken);
+        notifyOrdersUpdated();
 
-        Random random = new Random();
-        int confirmCode = random.nextInt(9000) + 1000;
-        etcdService.putTemporary("code:" + orderId, Integer.toString(confirmCode), 240);
-
-        Code code = new Code(
-                "создан заказ №" + orderId,
-                orderId,
-                confirmCode
-        );
-        return ResponseEntity.ok(code);
+        return OrderDto.CreateResponse.builder()
+                .order(OrderDto.toDetails(savedOrder))
+                .confirmationCode(code)
+                .expiresInSeconds(CONFIRM_TTL_SECONDS)
+                .build();
     }
 
-    public ResponseEntity<List<OrderDto>> getUserOrders(String sessionToken, int limit, int skip) throws Exception {
-        UserData user = userDao.findBySession(sessionToken);
-        List<OrderDto> orders = convertOrders(orderDao.getUserOrders(user.getUsername(), limit, skip));
-        return ResponseEntity.ok(orders);
-    }
+    public OrderDto.Details confirmOrder(String orderId, String username, String inputCode, int node) {
+        Order order = getOrderAndCheckOwner(orderId, username, node);
 
-    public ResponseEntity<List<OrderDto>> getAllOrders(Status status, int limit, int skip) {
-        List<OrderDto> orders = convertOrders(orderDao.getOrders(status, limit, skip));
-        return ResponseEntity.ok(orders);
-    }
-
-    public ResponseEntity<String> confirmOrder(Confirmation confirmation) throws Exception {
-        String dbCodeJson = etcdService.get("code:" + confirmation.getOrderId());
-        etcdService.delete("code:" + confirmation.getOrderId());
-
-        Order order = orderDao.getOrderById(confirmation.getOrderId());
-
-        if (dbCodeJson == null) {
-            order.setStatus(Status.DELETED);
-            order.setChangeCounter(order.getChangeCounter() + 1);
-            DaoResponse response = orderDao.updateOrder(order);
-            if (!response.isSuccess()) {
-                return ResponseEntity.status(HttpStatus.CONFLICT).body(response.getMessage());
-            }
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("время действия кода истекло!");
+        if (order.getStatus() != Order.Status.NEW) {
+            throw new IllegalStateException("подтвердить можно только новый заказ (текущий статус: " + order.getStatus() + ")");
         }
 
-        int dbCode = Integer.parseInt(dbCodeJson);
+        String redisKey = CONFIRM_CODE_PREFIX + order.getId();
+        String expectedCode = etcdService.get(redisKey);
 
-        if (confirmation.getCode() != dbCode) {
-            order.setStatus(Status.DELETED);
-            order.setChangeCounter(order.getChangeCounter() + 1);
-            DaoResponse response = orderDao.updateOrder(order);
-            if (!response.isSuccess()) {
-                return ResponseEntity.status(HttpStatus.CONFLICT).body(response.getMessage());
-            }
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("вы ввели неверный код, заказ не подтвержден");
+        if (expectedCode == null) {
+            orderDao.updateStatus(order, Order.Status.DELETED, node);
+            throw new IllegalStateException("время подтверждения истекло, заказ переведен в статус 'удален'");
         }
 
-        order.setStatus(Status.CONFIRMED);
-        order.setChangeCounter(order.getChangeCounter() + 1);
-        DaoResponse response = orderDao.updateOrder(order);
-        if (!response.isSuccess()) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(response.getMessage());
+        if (!expectedCode.equals(inputCode.trim())) {
+            throw new IllegalArgumentException("неверный код подтверждения");
         }
-        return ResponseEntity.ok("заказ №" + confirmation.getOrderId() + " успешно подтвержден");
+
+        etcdService.delete(redisKey);
+        Order updated = orderDao.updateStatus(order, Order.Status.CONFIRMED, node);
+
+        notifyOrdersUpdated();
+
+        return OrderDto.toDetails(updated);
     }
 
-    public ResponseEntity<String> moderateOrder(Moderation moderation) throws Exception {
-        Status newStatus = Status.valueOf(moderation.getNewStatus());
-        Order order = orderDao.getOrderById(moderation.getOrderId());
+    public OrderDto.Details cancelByUser(String orderId, String username, int node) {
+        Order order = getOrderAndCheckOwner(orderId, username, node);
 
-        order.setStatus(newStatus);
-        order.setChangeCounter(order.getChangeCounter() + 1);
-        DaoResponse response = orderDao.updateOrder(order);
-        if (!response.isSuccess()) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(response.getMessage());
+        if (order.getStatus() != Order.Status.NEW && order.getStatus() != Order.Status.CONFIRMED) {
+            throw new IllegalStateException("нельзя отменить заказ в статусе " + order.getStatus());
         }
-        return ResponseEntity.ok("вы изменили статус заказа " + moderation.getOrderId());
+
+        etcdService.delete(CONFIRM_CODE_PREFIX + order.getId());
+        Order updated = orderDao.updateStatus(order, Order.Status.DELETED, node);
+
+        notifyOrdersUpdated();
+
+        return OrderDto.toDetails(updated);
     }
 
-    public ResponseEntity<String> deleteOrder(String orderId) throws Exception {
-        Order order = orderDao.getOrderById(orderId);
-        order.setStatus(Status.DELETED);
-        order.setChangeCounter(order.getChangeCounter() + 1);
-        DaoResponse response = orderDao.updateOrder(order);
-        if (!response.isSuccess()) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(response.getMessage());
+    public OrderDto.Details moderateOrder(String orderId, Order.Status decision, int node) {
+        if (decision != Order.Status.ACCEPTED && decision != Order.Status.REJECTED) {
+            throw new IllegalArgumentException("модератор может перевести заказ только в статус 'принят' или 'отклонён'");
         }
-        return ResponseEntity.ok("заказ №" + orderId + " отменен");
+
+        Order order = orderDao.findById(orderId, false, node)
+                .orElseThrow(() -> new RuntimeException("заказ не найден: " + orderId));
+
+        if (order.getStatus() != Order.Status.CONFIRMED) {
+            throw new IllegalStateException("модератор может обработать только заказ в статусе 'подтверждён' (сейчас: " + order.getStatus() + ")");
+        }
+
+        Order updated = orderDao.updateStatus(order, decision, node);
+
+        notifyOrdersUpdated();
+
+        return OrderDto.toDetails(updated);
     }
 
-    private List<OrderDto> convertOrders(List<Order> orders) {
-        return orders.stream()
-                .map(order -> new OrderDto(
-                        order.getId(),
-                        order.getStatus().toString(),
-                        order.getUser().getUsername(),
-                        order.getItems().stream()
-                                .map(item -> new OrderItemDto(
-                                        item.getId(),
-                                        item.getProductId(),
-                                        item.getProductName(),
-                                        item.getProductPrice(),
-                                        item.getAmount(),
-                                        item.getCost()
-                                ))
-                                .toList(),
-                        order.getCost(),
-                        order.getCreatedAt()
-                ))
+    public OrderDto.Details getById(String orderId, boolean includeConflicts, int node) {
+        Order order = orderDao.findById(orderId, includeConflicts, node)
+                .orElseThrow(() -> new RuntimeException("заказ не найден: " + orderId));
+        return OrderDto.toDetails(order);
+    }
+
+    public PagedResponse<OrderDto.Summary> getUserOrders(String username, Order.Status status, int page, int size, int node) {
+        List<Order> fetched = orderDao.findAllForUser(username, status, size + 1, page * size, node);
+        return buildPagedResponse(fetched, page, size);
+    }
+
+    public PagedResponse<OrderDto.Summary> getModeratorOrders(Order.Status status, int page, int size, int node) {
+        List<Order> fetched = orderDao.findAllForModerator(status, size + 1, page * size, node);
+        return buildPagedResponse(fetched, page, size);
+    }
+
+    public OrderDao.StatusAnalytics getStatusAnalytics(int node) {
+        return orderDao.getStatusChangeAnalytics(node);
+    }
+
+    public OrderDto.Details resolveConflicts(String orderId, int node) {
+        Order resolved = orderDao.resolveConflicts(orderId, node);
+
+        notifyOrdersUpdated();
+
+        return OrderDto.toDetails(resolved);
+    }
+
+    private Order getOrderAndCheckOwner(String orderId, String username, int node) {
+        Order order = orderDao.findById(orderId, false, node)
+                .orElseThrow(() -> new RuntimeException("заказ не найден: " + orderId));
+
+        String expectedUserId = userDao.buildId(username);
+        String actualUserId = (order.getUser() != null) ? order.getUser().getId() : order.getUserId();
+
+        if (!expectedUserId.equals(actualUserId)) {
+            throw new SecurityException("доступ запрещен: заказ принадлежит другому пользователю");
+        }
+        return order;
+    }
+
+    private PagedResponse<OrderDto.Summary> buildPagedResponse(List<Order> fetched, int page, int size) {
+        boolean hasNext = fetched.size() > size;
+        List<Order> pageEntities = hasNext ? fetched.subList(0, size) : fetched;
+
+        List<OrderDto.Summary> pageItems = pageEntities.stream()
+                .map(OrderDto::toSummary)
                 .toList();
+
+        return PagedResponse.<OrderDto.Summary>builder()
+                .items(pageItems)
+                .page(page)
+                .size(size)
+                .hasNext(hasNext)
+                .build();
+    }
+
+    private void notifyOrdersUpdated() {
+        messagingTemplate.convertAndSend("/topic/orders", "ORDERS_UPDATED");
     }
 }

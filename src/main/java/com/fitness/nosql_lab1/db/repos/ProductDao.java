@@ -1,206 +1,136 @@
 package com.fitness.nosql_lab1.db.repos;
 
-import com.fitness.nosql_lab1.db.repos.data.CouchSaveResponse;
-import com.fitness.nosql_lab1.db.repos.data.DaoResponse;
+import com.fitness.nosql_lab1.db.db_services.CouchDbService;
+import com.fitness.nosql_lab1.db.db_services.data.CouchResponse;
 import com.fitness.nosql_lab1.objects.Product;
-import com.fitness.nosql_lab1.db.EtcdService;
 import jakarta.annotation.PostConstruct;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Repository;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClient;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
 
-import java.time.LocalDateTime;
 import java.util.*;
 
+@Slf4j
 @Repository
+@RequiredArgsConstructor
 public class ProductDao {
-    private final RestClient restClient;
-    private final EtcdService etcdService;
-    private final ObjectMapper objectMapper;
 
-    private static final String DB_NAME = "products";
+    private static final String ID_PREFIX = "product:";
+    private static final String INDEX_NAME = "idx-products-by-type-and-name";
 
-    public ProductDao(RestClient couchDbRestClient, EtcdService etcdService, ObjectMapper objectMapper) {
-        this.restClient = couchDbRestClient;
-        this.etcdService = etcdService;
-        this.objectMapper = objectMapper;
-    }
+    private final CouchDbService couchDbService;
 
     @PostConstruct
-    public void ensureTagsAndCreatedAtIndexExists() {
-        Map<String, Object> indexBody = Map.of(
-                "index", Map.of("fields", List.of("tags", "created_at")),
-                "type", "json",
-                "name", "tags-created-at-index"
-        );
-
-        restClient.post()
-                .uri("/{db}/_index", DB_NAME)
-                .body(indexBody)
-                .retrieve()
-                .toBodilessEntity();
-    }
-
-    public Product getProductById(String productId) {
+    public void initIndex() {
         try {
-            return restClient.get()
-                    .uri("/{db}/{id}", DB_NAME, productId)
-                    .retrieve()
-                    .body(Product.class);
-
-        } catch (HttpClientErrorException.NotFound e) {
-            return null;
-        }
-    }
-
-    public void createProduct(Product product) throws Exception {
-        CouchSaveResponse response = restClient.put()
-                .uri("/{db}/{id}", DB_NAME, product.getId())
-                .body(product)
-                .retrieve()
-                .body(CouchSaveResponse.class);
-
-        deleteProductsCache();
-    }
-
-    public DaoResponse updateProduct(Product product) throws Exception {
-        Product oldProduct = getProductById(product.getId());
-        if (oldProduct == null) {
-            return new DaoResponse(false, "товар " + "'" + product.getName() + "'" + "не найден");
-        }
-
-        product.setRev(oldProduct.getRev());
-
-        try {
-            CouchSaveResponse response = restClient.put()
-                    .uri("/{db}/{id}", DB_NAME, product.getId())
-                    .body(product)
-                    .retrieve()
-                    .body(CouchSaveResponse.class);
-
-            if (response == null) {
-                return new DaoResponse(false, "не удалось обновить товар");
-            }
-            return new DaoResponse(true, "товар " + "'" + product.getName() + "'" + "успешно обновлен");
-        } catch (HttpClientErrorException.Conflict ex) {
-            return new DaoResponse(false, "конфликт ревизий при обновлении товара " + "'" + product.getName() + "'");
-        } catch (HttpClientErrorException ex) {
-            return new DaoResponse(false, "ошибка базы данных (" + ex.getStatusCode().value() + ") при обновлении товара");
-        }
-    }
-
-    public DaoResponse deleteProduct(String productId) {
-        try {
-            Product product = getProductById(productId);
-            if (product == null) {
-                return new DaoResponse(false, "товар не найден в базе данных");
-            }
-
-            restClient.delete()
-                    .uri("/{db}/{id}?rev={rev}", DB_NAME, productId, product.getRev())
-                    .retrieve()
-                    .toBodilessEntity();
-
-            deleteProductsCache();
-
-            return new DaoResponse(true, "товар успешно удален");
-
-        } catch (HttpClientErrorException.NotFound e) {
-            return new DaoResponse(false, "товар не найден в базе данных");
-        } catch (HttpClientErrorException.Conflict e) {
-            return new DaoResponse(false, "конфликт при попытке удаления товара");
+            Map<String, Object> indexDef = Map.of(
+                    "index", Map.of("fields", List.of("type", "name")),
+                    "name", INDEX_NAME,
+                    "type", "json"
+            );
+            couchDbService.createIndex(indexDef, 1);
+            log.info("Mango-индекс '{}' успешно инициализирован", INDEX_NAME);
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            log.warn("не удалось создать индекс '{}' при старте: {}", INDEX_NAME, e.getMessage());
         }
     }
 
-    public List<Product> getCachedProductsPage(
-            String tag,
-            LocalDateTime fromDate,
-            LocalDateTime toDate,
-            int limit,
-            int skip
-    ) throws Exception {
-        int page = skip / limit + 1;
-        String key = "cache:products:";
-        key += tag != null && !tag.isBlank() ? tag + ":" : "";
-        key += fromDate != null ? fromDate.toString() + ":" : "";
-        key += toDate != null ?toDate.toString() + ":" : "";
-        key += page;
-        String jsonProducts = etcdService.get(key);
-        if (jsonProducts == null) {
-             return getProducts(tag, fromDate, toDate, limit, skip);
-        }
-        return objectMapper.readValue(jsonProducts, new TypeReference<List<Product>>() {});
+    public String buildId(String rawId) {
+        return rawId.startsWith(ID_PREFIX) ? rawId : ID_PREFIX + rawId;
     }
 
-    public List<Product> getProducts(
-            String tag,
-            LocalDateTime fromDate,
-            LocalDateTime toDate,
-            int limit,
-            int skip
-    ) throws Exception {
-        Map<String, Object> dateCondition = new HashMap<>();
-        if (fromDate != null) {
-            dateCondition.put("$gte", fromDate.toString());
-        }
-        if (toDate != null) {
-            dateCondition.put("$lte", toDate.toString());
+    public Product save(Product product, int node) {
+        if (product.getId() == null) {
+            product.setId(ID_PREFIX + UUID.randomUUID());
+        } else {
+            product.setId(buildId(product.getId()));
         }
 
-        Map<String, Object> selector = new HashMap<>();
+        CouchResponse.DocActionResult result = couchDbService.save(product.getId(), product, node);
+        product.setRev(result.getRev());
+        return product;
+    }
+
+    public Optional<Product> findById(String id, boolean includeConflicts, int node) {
+        return couchDbService.findById(buildId(id), Product.class, includeConflicts, node);
+    }
+
+    public List<Product> findAllPaged(String tag, int limit, int skip, int node) {
+        Map<String, Object> selector = new LinkedHashMap<>();
+        selector.put("type", "product");
+        selector.put("name", Collections.singletonMap("$gt", null));
+
         if (tag != null && !tag.isBlank()) {
-            selector.put("tags", Map.of("$elemMatch", Map.of("$eq", tag)));
-        }
-        if (!dateCondition.isEmpty()) {
-            selector.put("created_at", dateCondition);
+            selector.put("tags", Map.of("$elemMatch", Map.of("$eq", tag.trim())));
         }
 
-        Map<String, Object> queryBody = new HashMap<>();
-        queryBody.put("selector", selector);
-        queryBody.put("limit", limit);
-        queryBody.put("skip", skip);
+        Map<String, Object> mangoQuery = new LinkedHashMap<>();
+        mangoQuery.put("selector", selector);
+        mangoQuery.put("sort", List.of(
+                Map.of("type", "asc"),
+                Map.of("name", "asc")
+        ));
+        mangoQuery.put("use_index", INDEX_NAME);
+        mangoQuery.put("limit", limit);
+        mangoQuery.put("skip", skip);
 
-        FindResponse response = restClient.post()
-                .uri("/{db}/_find", DB_NAME)
-                .body(queryBody)
-                .retrieve()
-                .body(FindResponse.class);
-
-        if (response == null || response.getDocs() == null) {
-            return List.of();
-        }
-
-        List<Product> products = response.getDocs();
-        String filter = tag != null && !tag.isBlank() ? tag + ":" : "";
-        filter += fromDate != null ? fromDate.toString() + ":" : "";
-        filter += toDate != null ?toDate.toString() + ":" : "";
-        cacheProductsPage(filter, skip / limit + 1, products);
-        return products;
+        return couchDbService.find(mangoQuery, Product.class, node);
     }
 
-    private void cacheProductsPage(String filter, int page, List<Product> products) throws Exception {
-        String productsJson = objectMapper.writeValueAsString(products);
-        etcdService.putTemporary("cache:products:" + filter + page, productsJson, 600);
+    public String addAttachment(String id, String rev, String filename, byte[] bytes, String contentType, int node) {
+        CouchResponse.DocActionResult result = couchDbService.putAttachment(
+                buildId(id), rev, filename, bytes, contentType, node
+        );
+        return result.getRev();
     }
 
-    private void deleteProductsCache() throws Exception {
-        etcdService.deleteByPrefix("cache:products:");
+    public void removeAttachment(String id, String rev, String filename, int node) {
+        couchDbService.deleteAttachment(buildId(id), rev, filename, node);
     }
 
-    public static class FindResponse {
-        private List<Product> docs;
+    public ResponseEntity<byte[]> getAttachment(String id, String filename, int node) {
+        return couchDbService.getAttachment(buildId(id), filename, node);
+    }
 
-        public List<Product> getDocs() {
-            return docs;
+    public void delete(String id, String rev, int node) {
+        couchDbService.delete(buildId(id), rev, node);
+    }
+
+    public Product resolveConflicts(String id, int node) {
+        String docId = buildId(id);
+        Product current = couchDbService.findById(docId, Product.class, true, node)
+                .orElseThrow(() -> new RuntimeException("товар не найден: " + docId));
+
+        List<String> conflictRevs = current.getConflicts();
+        if (conflictRevs == null || conflictRevs.isEmpty()) {
+            return current;
         }
 
-        public void setDocs(List<Product> docs) {
-            this.docs = docs;
+        Set<String> mergedTags = new LinkedHashSet<>();
+        if (current.getTags() != null) {
+            mergedTags.addAll(current.getTags());
         }
-    }
 
+        for (String conflictRev : conflictRevs) {
+            couchDbService.findByIdAndRev(docId, conflictRev, Product.class, node)
+                    .ifPresent(loser -> {
+                        if (loser.getTags() != null) {
+                            mergedTags.addAll(loser.getTags());
+                        }
+                    });
+        }
+
+        current.setTags(new ArrayList<>(mergedTags));
+        current.setConflicts(null);
+
+        CouchResponse.DocActionResult saved = couchDbService.save(docId, current, node);
+        current.setRev(saved.getRev());
+
+        for (String conflictRev : conflictRevs) {
+            couchDbService.delete(docId, conflictRev, node);
+        }
+
+        return current;
+    }
 }

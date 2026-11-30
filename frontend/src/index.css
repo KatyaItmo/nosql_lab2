@@ -1,111 +1,168 @@
+@import url('https://googleapis.com');
+
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  --font-code: 'Fira Code', 'Consolas', 'Monaco', 'Courier New', monospace;
+  --bg-dark: #0e0b10;
+  --glass-bg: rgba(20, 15, 24, 0.72);
+  --glass-border: rgba(255, 92, 168, 0.35);
+  --pink-main: #ff4fa3;
+  --pink-hover: #ff74b7;
+  --pink-glow: rgba(255, 79, 163, 0.45);
+  --text-main: #f8f2f6;
+  --text-muted: #b8a6b2;
+  --danger: #ff4d6d;
+  --success: #4ade80;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-code), serif;
 }
 
 body {
-  margin: 0;
+  font-family: var(--font-code), serif;
+  color: var(--text-main);
+  background-color: var(--bg-dark);
+  background-image:
+          linear-gradient(rgba(12, 9, 15, 0.78), rgba(12, 9, 15, 0.85)),
+          url('../public/uncanny_cat.jpg');
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  min-height: 100vh;
 }
 
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+.main-container {
+  flex: 1;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 20px;
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
+/* Стеклянная карточка */
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  padding: 24px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
 }
 
-code,
-.counter {
-  font-family: var(--mono);
+/* Фирменная пикми-кнопка с белой рамкой и неоновой тенью */
+.btn-pink {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: #ffffff;
+  background: linear-gradient(135deg, #ff4fa3 0%, #e03587 100%);
+  border: 2px solid #ffffff;
+  border-radius: 12px;
+  padding: 9px 18px;
+  cursor: pointer;
+  box-shadow: 0 4px 15px var(--pink-glow);
+  transition: all 0.2s ease;
+  text-decoration: none;
   display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+.btn-pink:hover:not(:disabled) {
+  background: linear-gradient(135deg, #ff74b7 0%, #ff4fa3 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 22px rgba(255, 79, 163, 0.7);
+}
+
+.btn-pink:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Второстепенная прозрачная кнопка */
+.btn-outline {
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--text-main);
+  background: rgba(255, 79, 163, 0.12);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-outline:hover {
+  border-color: var(--pink-main);
+  background: rgba(255, 79, 163, 0.25);
+}
+
+/* Инпуты и селекты */
+.pink-input {
+  font-size: 0.9rem;
+  color: var(--text-main);
+  background: rgba(10, 8, 14, 0.75);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.pink-input:focus {
+  border-color: var(--pink-main);
+  box-shadow: 0 0 10px rgba(255, 79, 163, 0.25);
+}
+
+/* Всплывающие уведомления (Toasts) в правом нижнем углу */
+.toast-container {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 9999;
+}
+
+.toast-item {
+  min-width: 280px;
+  max-width: 380px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: rgba(22, 14, 26, 0.92);
+  backdrop-filter: blur(10px);
+  border: 1.5px solid var(--pink-main);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  color: var(--text-main);
+  font-size: 0.85rem;
+  animation: slideIn 0.25s ease-out;
+}
+
+.toast-item.error {
+  border-color: var(--danger);
+  box-shadow: 0 6px 24px rgba(255, 77, 109, 0.35);
+}
+
+.toast-item.success {
+  border-color: var(--success);
+}
+
+@keyframes slideIn {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
 }

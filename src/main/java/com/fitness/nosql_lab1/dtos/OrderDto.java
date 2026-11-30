@@ -1,72 +1,119 @@
 package com.fitness.nosql_lab1.dtos;
 
-import java.time.LocalDateTime;
+import com.fitness.nosql_lab1.objects.order.Order;
+import com.fitness.nosql_lab1.objects.order.OrderItem;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 public class OrderDto {
-    private String id;
-    private String status;
-    private String username;
-    private List<OrderItemDto> items;
-    private int cost;
-    private LocalDateTime date;
 
-    public OrderDto() {}
-
-    public OrderDto(String id, String status, String username, List<OrderItemDto> items, int cost, LocalDateTime date) {
-        this.id = id;
-        this.status = status;
-        this.username = username;
-        this.items = items;
-        this.cost = cost;
-        this.date = date;
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CreateResponse {
+        private Details order;
+        private String confirmationCode;
+        private long expiresInSeconds;
     }
 
-    public String getId() {
-        return id;
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Summary {
+        private String id;
+        private String customerUsername;
+        private Order.Status status;
+        private int itemsCount;
+        private BigDecimal totalPrice;
+        private Instant createdAt;
+        private boolean hasConflicts;
     }
 
-    public void setId(String id) {
-        this.id = id;
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Details {
+        private String id;
+        private String customerUsername;
+        private Order.Status status;
+        private int statusChangeCount;
+        private List<ItemInfo> items;
+        private BigDecimal totalPrice;
+        private Instant createdAt;
+        private List<String> conflicts;
     }
 
-    public String getStatus() {
-        return status;
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ItemInfo {
+        private String productId;
+        private String productName;
+        private BigDecimal price;
+        private Integer quantity;
+        private BigDecimal subtotal;
     }
 
-    public void setStatus(String status) {
-        this.status = status;
+    public static Summary toSummary(Order order) {
+        int count = (order.getItems() != null) ? order.getItems().size() : 0;
+        return Summary.builder()
+                .id(order.getId())
+                .customerUsername(extractUsername(order))
+                .status(order.getStatus())
+                .itemsCount(count)
+                .totalPrice(order.getTotalPrice())
+                .createdAt(order.getCreatedAt())
+                .hasConflicts(order.getConflicts() != null && !order.getConflicts().isEmpty())
+                .build();
     }
 
-    public String getUsername() {
-        return username;
+    public static Details toDetails(Order order) {
+        List<ItemInfo> itemInfos = List.of();
+        if (order.getItems() != null) {
+            itemInfos = order.getItems().stream()
+                    .map(OrderDto::toItemInfo)
+                    .toList();
+        }
+
+        return Details.builder()
+                .id(order.getId())
+                .customerUsername(extractUsername(order))
+                .status(order.getStatus())
+                .statusChangeCount(order.getStatusChangeCount() != null ? order.getStatusChangeCount() : 0)
+                .items(itemInfos)
+                .totalPrice(order.getTotalPrice())
+                .createdAt(order.getCreatedAt())
+                .conflicts(order.getConflicts() != null ? order.getConflicts() : List.of())
+                .build();
     }
 
-    public void setUsername(String username) {
-        this.username = username;
+    private static ItemInfo toItemInfo(OrderItem item) {
+        return ItemInfo.builder()
+                .productId(item.getProduct() != null ? item.getProduct().getId() : null)
+                .productName(item.getProduct() != null ? item.getProduct().getName() : null)
+                .price(item.getProduct() != null ? item.getProduct().getPrice() : null)
+                .quantity(item.getQuantity())
+                .subtotal(item.getSubtotal())
+                .build();
     }
 
-    public List<OrderItemDto> getItems() {
-        return items;
-    }
-
-    public void setItems(List<OrderItemDto> items) {
-        this.items = items;
-    }
-
-    public int getCost() {
-        return cost;
-    }
-
-    public void setCost(int cost) {
-        this.cost = cost;
-    }
-
-    public LocalDateTime getDate() {
-        return date;
-    }
-
-    public void setDate(LocalDateTime date) {
-        this.date = date;
+    private static String extractUsername(Order order) {
+        if (order.getUser() != null && order.getUser().getUsername() != null) {
+            return order.getUser().getUsername();
+        }
+        if (order.getUserId() != null) {
+            return order.getUserId().replaceFirst("^user:", "");
+        }
+        return "unknown";
     }
 }

@@ -1,96 +1,74 @@
-import Header from "./components/Header";
-import Footer from "./components/Footer";
-import {useState} from "react";
-import LoginPage from "./components/LoginPage.jsx";
-import ProductCatalog from "./components/ProductCatalog.jsx";
-import ModerPage from "./components/ModerPage.jsx";
-import UserOrders from "./components/UserOrders.jsx";
-import CartPage from "./components/CartPage.jsx";
-import './App.css'
+import { Routes, Route, Navigate } from 'react-router-dom';
+import { useApp } from './context/AppContext';
+import Header from './components/Header';
+import Footer from './components/Footer';
 
-function App() {
-    const [currentPage, setCurrentPage] = useState("main");
-    const [isLoggedIn, setIsLoggedIn] = useState(false);
-    const [userRole, setUserRole] = useState('none');
+import CatalogPage from './pages/CatalogPage';
+import ProductDetailsPage from './pages/ProductDetailsPage';
+import LoginPage from './pages/LoginPage';
+import CartPage from './pages/CartPage';
+import UserOrdersPage from './pages/UserOrdersPage';
+import ModeratorOrdersPage from './pages/ModeratorOrdersPage';
+import AnalyticsPage from './pages/AnalyticsPage';
 
-    const [message, setMessage] = useState({text: '', type: ''});
+function ProtectedRoute({ allowedRoles, children }) {
+    const { effectiveRole } = useApp();
+    if (!allowedRoles.includes(effectiveRole)) {
+        return <Navigate to={effectiveRole === 'GUEST' ? '/login' : '/'} replace />;
+    }
+    return children;
+}
 
-
-    const showMessage = (text, type) => {
-        setMessage({text, type});
-        setTimeout(() => {
-            setMessage({text: '', type: ''});
-        }, 4000);
-    };
-
-    const handleLoginSuccess = (role) => {
-        setIsLoggedIn(true);
-        setUserRole(role);
-        setCurrentPage("main");
-    };
-
-    const handleLogout = async () => {
-        try {
-            const response = await fetch("/api/auth/logout", {
-                method: 'POST',
-                credentials: 'include',
-            });
-
-            const resultText = await response.text();
-
-            if (response.ok) {
-                showMessage(resultText, 'info');
-
-                setIsLoggedIn(false);
-                setUserRole("none");
-                setCurrentPage("login");
-
-            } else {
-                showMessage(resultText || 'ошибка сервера', 'error');
-            }
-        } catch (err) {
-            showMessage('не удалось связаться с сервером', 'error');
-        }
-    };
-
+export default function App() {
     return (
-        <div>
-            <Header
-                isLoggedIn={isLoggedIn}
-                userRole={userRole}
-                switchPage={setCurrentPage}
-                onLogout={handleLogout}
-            />
+        <>
+            <Header />
 
-            {message.text && (
-                <div className={`message ${message.type}`}>
-                    {message.text}
-                </div>
-            )}
+            <main className="main-container">
+                <Routes>
+                    <Route path="/" element={<CatalogPage />} />
+                    <Route path="/products/:id" element={<ProductDetailsPage />} />
+                    <Route path="/login" element={<LoginPage />} />
 
-            <main>
-                {currentPage === "login" ? (
-                    <LoginPage
-                        onLoginSuccess={handleLoginSuccess}
-                        showMessage={showMessage}
+                    <Route
+                        path="/cart"
+                        element={
+                            <ProtectedRoute allowedRoles={['USER']}>
+                                <CartPage />
+                            </ProtectedRoute>
+                        }
                     />
-                ) : currentPage === "cart" ? (
-                    <CartPage showMessage={showMessage} switchPage={setCurrentPage} />
-                ) : currentPage === "my-orders" ? (
-                    <UserOrders showMessage={showMessage} />
-                ) : currentPage === "moder-tools" ? (
-                    <ModerPage showMessage={showMessage} />
-                ) : (
-                    <ProductCatalog
-                        userRole={userRole}
-                        showMessage={showMessage}
+                    <Route
+                        path="/orders"
+                        element={
+                            <ProtectedRoute allowedRoles={['USER']}>
+                                <UserOrdersPage />
+                            </ProtectedRoute>
+                        }
                     />
-                )}
+
+                    <Route
+                        path="/moderator/orders"
+                        element={
+                            <ProtectedRoute allowedRoles={['MODERATOR']}>
+                                <ModeratorOrdersPage />
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/moderator/analytics"
+                        element={
+                            <ProtectedRoute allowedRoles={['MODERATOR']}>
+                                <AnalyticsPage />
+                            </ProtectedRoute>
+                        }
+                    />
+
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
             </main>
 
             <Footer />
-        </div>
+        </>
     );
 }
-
-export default App;

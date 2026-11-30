@@ -1,74 +1,119 @@
 package com.fitness.nosql_lab1.rest;
 
-import com.fitness.nosql_lab1.dtos.Code;
-import com.fitness.nosql_lab1.dtos.Confirmation;
-import com.fitness.nosql_lab1.dtos.Moderation;
+import com.fitness.nosql_lab1.db.repos.OrderDao;
 import com.fitness.nosql_lab1.dtos.OrderDto;
-import com.fitness.nosql_lab1.objects.Status;
+import com.fitness.nosql_lab1.dtos.PagedResponse;
+import com.fitness.nosql_lab1.objects.order.Order;
 import com.fitness.nosql_lab1.services.OrderService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/orders")
+@RequiredArgsConstructor
 public class OrderController {
+
     private final OrderService orderService;
 
-    public OrderController(OrderService orderService) {
-        this.orderService = orderService;
-    }
-
     @PostMapping
-    public ResponseEntity<Code> createOrder(
-            @CookieValue(name = "SESSION", required = false) String session,
-            @RequestBody OrderDto orderDto
-    ) throws Exception {
-        return orderService.createOrder(session, orderDto);
-    }
-
-    @PutMapping
-    public ResponseEntity<String> confirmOrder(
-            @CookieValue(name = "SESSION", required = false) String session,
-            @RequestBody Confirmation confirmation
-    ) throws Exception {
-        return orderService.confirmOrder(confirmation);
-    }
-
-    @DeleteMapping
-    public ResponseEntity<String> deleteOrder(
-            @CookieValue(name = "SESSION", required = false) String session,
-            @RequestBody String orderId
-    ) throws Exception {
-        return orderService.deleteOrder(orderId);
-    }
-
-    @PostMapping("/moder")
-    public ResponseEntity<String> moderateOrder(
-            @CookieValue(name = "SESSION", required = false) String session,
-            @RequestBody Moderation moderation
-    ) throws Exception {
-        return orderService.moderateOrder(moderation);
-    }
-
-    @GetMapping("/moder")
-    public ResponseEntity<List<OrderDto>> getAllOrders(
-            @CookieValue(name = "SESSION", required = false) String session,
-            @RequestParam(name = "limit", defaultValue = "10") int limit,
-            @RequestParam(name = "skip", defaultValue = "0") int skip,
-            @RequestParam(name = "status", defaultValue = "CONFIRMED") Status status
+    public ResponseEntity<OrderDto.CreateResponse> createOrder(
+            Authentication authentication,
+            @RequestParam(defaultValue = "1") int node
     ) {
-        return orderService.getAllOrders(status, limit, skip);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(orderService.createOrderFromCart(authentication.getName(), node));
     }
 
-    @GetMapping
-    public ResponseEntity<List<OrderDto>> getUserOrders(
-            @CookieValue(name = "SESSION", required = false) String session,
-            @RequestParam(name = "limit", defaultValue = "10") int limit,
-            @RequestParam(name = "skip", defaultValue = "0") int skip,
-            @RequestParam(name = "status", defaultValue = "ACCEPTED") Status status
-    ) throws Exception {
-        return orderService.getUserOrders(session, limit, skip);
+    @PostMapping("/{id}/confirm")
+    public ResponseEntity<OrderDto.Details> confirmOrder(
+            @PathVariable String id,
+            @RequestParam String code,
+            Authentication authentication,
+            @RequestParam(defaultValue = "1") int node
+    ) {
+        return ResponseEntity.ok(orderService.confirmOrder(id, authentication.getName(), code, node));
+    }
+
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<OrderDto.Details> cancelOrder(
+            @PathVariable String id,
+            Authentication authentication,
+            @RequestParam(defaultValue = "1") int node
+    ) {
+        return ResponseEntity.ok(orderService.cancelByUser(id, authentication.getName(), node));
+    }
+
+    @PatchMapping("/{id}/moderate")
+    public ResponseEntity<OrderDto.Details> moderateOrder(
+            @PathVariable String id,
+            @RequestParam Order.Status decision,
+            @RequestParam(defaultValue = "1") int node
+    ) {
+        return ResponseEntity.ok(orderService.moderateOrder(id, decision, node));
+    }
+
+    @GetMapping("/my")
+    public ResponseEntity<PagedResponse<OrderDto.Summary>> getMyOrders(
+            Authentication authentication,
+            @RequestParam(required = false) Order.Status status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "1") int node
+    ) {
+        return ResponseEntity.ok(
+                orderService.getUserOrders(authentication.getName(), status, page, size, node)
+        );
+    }
+
+    @GetMapping("/moderator")
+    public ResponseEntity<PagedResponse<OrderDto.Summary>> getModeratorOrders(
+            @RequestParam(required = false) Order.Status status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "1") int node
+    ) {
+        return ResponseEntity.ok(orderService.getModeratorOrders(status, page, size, node));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<OrderDto.Details> getOrderById(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "1") int node,
+            Authentication authentication
+    ) {
+        if (isModerator(authentication)) {
+            return ResponseEntity.ok(orderService.getById(id, true, node));
+        }
+        OrderDto.Details details = orderService.resolveConflicts(id, node);
+        if (!details.getCustomerUsername().equals(authentication.getName())) {
+            throw new SecurityException("доступ запрещен: заказ принадлежит другому пользователю");
+        }
+        return ResponseEntity.ok(details);
+    }
+
+    @GetMapping("/analytics")
+    public ResponseEntity<OrderDao.StatusAnalytics> getStatusAnalytics(
+            @RequestParam(defaultValue = "1") int node
+    ) {
+        return ResponseEntity.ok(orderService.getStatusAnalytics(node));
+    }
+
+    @PostMapping("/{id}/resolve")
+    public ResponseEntity<OrderDto.Details> resolveConflicts(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "1") int node
+    ) {
+        return ResponseEntity.ok(orderService.resolveConflicts(id, node));
+    }
+
+    private boolean isModerator(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return false;
+        }
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_MODERATOR".equals(a.getAuthority()));
     }
 }
