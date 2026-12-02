@@ -17,8 +17,8 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonIgnoreProperties(ignoreUnknown = true)
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class Order {
 
     @JsonProperty("_id")
@@ -27,34 +27,26 @@ public class Order {
     @JsonProperty("_rev")
     private String rev;
 
+    @JsonProperty("_conflicts")
+    private List<String> conflicts;
+
     @Builder.Default
     private String type = "order";
 
-    private UserData user;
-
     private String userId;
 
-    @Builder.Default
-    private Status status = Status.NEW;
-
-    @Builder.Default
-    private Integer statusChangeCount = 0;
+    @Deprecated
+    private UserData user;
 
     private List<OrderItem> items;
-
     private BigDecimal totalPrice;
+    private Status status;
+    private Integer statusChangeCount;
 
     @Builder.Default
     private Instant createdAt = Instant.now();
 
-    @JsonProperty("_conflicts")
-    private List<String> conflicts;
-
     public enum Status {
-        NEW,
-        CONFIRMED,
-        DELETED,
-        ACCEPTED,
-        REJECTED
+        NEW, CONFIRMED, ACCEPTED, REJECTED, DELETED
     }
 }

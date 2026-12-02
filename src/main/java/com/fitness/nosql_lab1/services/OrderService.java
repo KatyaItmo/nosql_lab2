@@ -43,13 +43,6 @@ public class OrderService {
         User user = userDao.findById(username, node)
                 .orElseThrow(() -> new RuntimeException("пользователь не найден: " + username));
 
-        UserData embeddedUser = UserData.builder()
-                .id(user.getId())
-                .username(user.getUsername())
-                .role(user.getRole())
-                .createdAt(user.getCreatedAt())
-                .build();
-
         List<OrderItem> orderItems = cart.getItems().stream()
                 .map(cartItem -> OrderItem.builder()
                         .product(OrderItem.ProductSnapshot.builder()
@@ -63,7 +56,7 @@ public class OrderService {
                 .toList();
 
         Order order = Order.builder()
-                .user(embeddedUser)
+                .userId(user.getId())
                 .items(orderItems)
                 .totalPrice(cart.getTotalPrice())
                 .build();
@@ -177,11 +170,10 @@ public class OrderService {
                 .orElseThrow(() -> new RuntimeException("заказ не найден: " + orderId));
 
         String expectedUserId = userDao.buildId(username);
-        String actualUserId = (order.getUser() != null) ? order.getUser().getId() : order.getUserId();
-
-        if (!expectedUserId.equals(actualUserId)) {
-            throw new SecurityException("доступ запрещен: заказ принадлежит другому пользователю");
+        if (!expectedUserId.equals(order.getUserId())) {
+            throw new SecurityException("Доступ запрещен: заказ принадлежит другому пользователю");
         }
+
         return order;
     }
 
