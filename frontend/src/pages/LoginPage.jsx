@@ -69,7 +69,7 @@ export default function LoginPage() {
                         <input
                             type="text"
                             className="pink-input"
-                            placeholder="тихо, не спеша, не пержа, cheremsha"
+                            placeholder="тихо, не спеша, cheremsha"
                             value={username}
                             onChange={(e) => setUsername(e.target.value)}
                             required

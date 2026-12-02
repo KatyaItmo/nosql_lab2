@@ -50,21 +50,6 @@ export default function AnalyticsPage() {
                             <div className="stat-label">всего заказов в базе</div>
                         </div>
 
-                        <div className="stat-box">
-                            <div className="stat-value">{stats.minStatusChanges}</div>
-                            <div className="stat-label">минимум смен статуса</div>
-                        </div>
-
-                        <div className="stat-box">
-                            <div className="stat-value">{stats.maxStatusChanges}</div>
-                            <div className="stat-label">максимум смен статуса</div>
-                        </div>
-                    </div>
-
-                    <div className="mapreduce-note">
-                        <b style={{ color: 'var(--pink-hover)' }}>как это посчитано:</b> статистика рассчитана напрямую
-                        внутри базы данных с помощью технологии MapReduce — система автоматически собирает данные по всем
-                        заказам и сразу вычисляет итоговое среднее значение, не перегружая сервер лишними данными
                     </div>
                 </>
             ) : null}
